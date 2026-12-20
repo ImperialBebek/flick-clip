@@ -218,11 +218,11 @@ pub fn export(src: &Path, start: f64, end: f64, mix: &[(f64, bool)], out: &Path)
     result
 }
 
-fn path_str(path: &Path) -> Result<&str> {
+pub(crate) fn path_str(path: &Path) -> Result<&str> {
     path.to_str().context("non-UTF-8 clip path")
 }
 
-fn wait_eos(bus: &gst::Bus, timeout_secs: u64) -> Result<()> {
+pub(crate) fn wait_eos(bus: &gst::Bus, timeout_secs: u64) -> Result<()> {
     loop {
         let Some(msg) = bus.timed_pop_filtered(
             gst::ClockTime::from_seconds(timeout_secs),
@@ -253,7 +253,7 @@ fn video_parser(pad: &gst::Pad) -> Result<gst::Element> {
 
 /// Streams the demuxer emits that nobody needs still have to be consumed,
 /// or pushing on their unlinked pad stalls the whole demuxer.
-fn drain_pad(pipeline: &gst::Pipeline, pad: &gst::Pad) {
+pub(crate) fn drain_pad(pipeline: &gst::Pipeline, pad: &gst::Pad) {
     let Ok(fake) = make("fakesink", &[("sync", "false"), ("async", "false")]) else {
         return;
     };
@@ -305,7 +305,7 @@ fn audio_out(pipeline: &gst::Pipeline, mux: &gst::Element) -> Result<gst::Elemen
 
 /// One demuxer audio pad decoded, normalized to 48 kHz stereo and fed to
 /// its own mixer slot through a `volume` carrying the lane's settings.
-fn link_audio(
+pub(crate) fn link_audio(
     pipeline: &gst::Pipeline,
     pad: &gst::Pad,
     mixer: &gst::Element,

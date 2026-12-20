@@ -231,25 +231,46 @@ fn match_parts(stem: &str, parts: &[Part]) -> Option<String> {
     }
 }
 
-/// Strips the `_trim`/`_trim-N` export suffix and the `-N` uniqueness suffix
-/// from a stem; whether it was an export is returned alongside.
+/// Known export filename suffixes (without leading `_`).
+const EXPORT_SUFFIXES: &[&str] = &[
+    "trim", "discord", "whatsapp", "telegram", "x", "reddit", "youtube", "custom", "gif",
+];
+
+/// Strips one trailing `_<suffix>` or `_<suffix>-<N>` export segment.
+fn strip_one_export_suffix(s: &str) -> Option<&str> {
+    for &name in EXPORT_SUFFIXES {
+        if let Some(rest) = s.strip_suffix(name).and_then(|r| r.strip_suffix('_')) {
+            return Some(rest);
+        }
+        if let Some(i) = s.rfind('-') {
+            if s[i + 1..].parse::<u32>().is_ok() {
+                if let Some(rest) = s[..i].strip_suffix(name).and_then(|r| r.strip_suffix('_')) {
+                    return Some(rest);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn is_export_part(p: &str) -> bool {
+    EXPORT_SUFFIXES.iter().any(|&name| {
+        p == name
+            || p.strip_prefix(name)
+                .and_then(|r| r.strip_prefix('-'))
+                .is_some_and(|n| n.parse::<u32>().is_ok())
+    })
+}
+
+/// Strips trailing export suffixes (`_trim`, `_discord`, `_whatsapp`, etc. and
+/// their `-N` uniqueness forms) from a stem; whether it was an export is
+/// returned alongside.
 fn strip_suffixes(stem: &str) -> (&str, bool) {
     let mut s = stem;
     let mut exported = false;
-    loop {
-        if let Some(rest) = s.strip_suffix("_trim") {
-            s = rest;
-            exported = true;
-        } else if let Some(i) = s.rfind("_trim-") {
-            if s[i + 6..].parse::<u32>().is_ok() {
-                s = &s[..i];
-                exported = true;
-                continue;
-            }
-            break;
-        } else {
-            break;
-        }
+    while let Some(rest) = strip_one_export_suffix(s) {
+        s = rest;
+        exported = true;
     }
     (s, exported)
 }
@@ -321,30 +342,24 @@ pub fn publish(tmp: &Path, path: &Path) -> std::io::Result<PathBuf> {
     unreachable!()
 }
 
-/// (grouping slug, is-a-trim-export) from a clip stem: the slug is
-/// everything before the `_YYYY-MM-DD` segment, and a `_trim`/`_trim-N`
-/// segment after the timestamp marks an exported clip.
+/// (grouping slug, is-an-export) from a clip stem: the slug is everything
+/// before the `_YYYY-MM-DD` segment, and a known export suffix (e.g. `_trim`,
+/// `_discord`, `_gif`, with optional `-N`) after the timestamp marks an
+/// exported clip.
 fn game_of(stem: &str) -> (String, bool) {
     let parts: Vec<&str> = stem.split('_').collect();
-    let is_trim = |p: &str| {
-        p == "trim"
-            || p.strip_prefix("trim-")
-                .is_some_and(|n| n.parse::<u32>().is_ok())
-    };
     let Some(i) = date_pos(&parts) else {
-        // A clip renamed without its timestamp still gets `_trim` on export,
+        // A clip renamed without its timestamp still gets an export suffix,
         // once per re-export.
         let mut end = parts.len();
-        while end > 1 && is_trim(parts[end - 1]) {
+        while end > 1 && is_export_part(parts[end - 1]) {
             end -= 1;
         }
         return (parts[..end].join("_"), end < parts.len());
     };
     (
         parts[..i].join("_"),
-        parts[i + 1..]
-            .iter()
-            .any(|p| *p == "trim" || p.starts_with("trim-")),
+        parts[i + 1..].iter().any(|p| is_export_part(p)),
     )
 }
 
@@ -715,6 +730,46 @@ mod tests {
         assert_eq!(game_of("My_Clip_trim-3"), ("My_Clip".to_owned(), true));
         assert_eq!(game_of("trim"), ("trim".to_owned(), false));
         assert_eq!(game_of("Match_trim_trim-2"), ("Match".to_owned(), true));
+    }
+
+    #[test]
+    fn share_export_suffixes_recognized_and_stripped() {
+        for suffix in [
+            "trim", "discord", "whatsapp", "telegram", "x", "reddit", "youtube", "custom", "gif",
+        ] {
+            let plain = format!("Elden_Ring_2026-11-19_144930_{suffix}");
+            let numbered = format!("Elden_Ring_2026-11-19_144930_{suffix}-2");
+            let from_unique = format!("Elden_Ring_2026-11-19_144930-2_{suffix}-3");
+            assert_eq!(game_of(&plain), ("Elden_Ring".to_owned(), true), "{plain}");
+            assert_eq!(
+                game_of(&numbered),
+                ("Elden_Ring".to_owned(), true),
+                "{numbered}"
+            );
+            assert_eq!(
+                game_by_template(&plain, DEFAULT_TEMPLATE),
+                Some(("Elden_Ring".to_owned(), true)),
+                "{plain}"
+            );
+            assert_eq!(
+                game_by_template(&numbered, DEFAULT_TEMPLATE),
+                Some(("Elden_Ring".to_owned(), true)),
+                "{numbered}"
+            );
+            assert_eq!(
+                game_by_template(&from_unique, DEFAULT_TEMPLATE),
+                Some(("Elden_Ring".to_owned(), true)),
+                "{from_unique}"
+            );
+            assert_eq!(game_of(suffix), (suffix.to_owned(), false), "{suffix}");
+            let undated = format!("My_Clip_{suffix}-4");
+            assert_eq!(game_of(&undated), ("My_Clip".to_owned(), true), "{undated}");
+        }
+        assert_eq!(
+            game_by_template("Game_2026-11-19_144930_trim_discord-2", DEFAULT_TEMPLATE),
+            Some(("Game".to_owned(), true))
+        );
+        assert_eq!(game_of("My_Game_x-ray"), ("My_Game_x-ray".to_owned(), false));
     }
 
     #[test]

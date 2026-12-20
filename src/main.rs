@@ -9,6 +9,7 @@ mod platform;
 mod player;
 mod ring;
 mod save;
+mod share;
 mod sysinfo;
 mod toast;
 mod trim;

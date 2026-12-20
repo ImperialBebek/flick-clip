@@ -1,4 +1,5 @@
 pub mod activate;
+pub mod drag;
 pub mod hotkey;
 pub mod hyprland;
 pub mod ipc;
