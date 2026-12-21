@@ -19,7 +19,7 @@ export component Osd inherits Window {
     title: "Flick";
 
     Rectangle {
-        background: #1a1b1e;
+        background: Theme.card;
         border-radius: 12px;
         border-width: 1px;
         border-color: Theme.border;
@@ -77,7 +77,7 @@ export component Osd inherits Window {
             height: 3px;
             x: 0;
             width: (state == 2 ? 1 : progress) * parent.width;
-            background: state == 0 ? Theme.red : state == 2 ? Theme.amber : #4a4b50;
+            background: state == 0 ? Theme.red : state == 2 ? Theme.amber : Theme.faint;
         }
     }
 }

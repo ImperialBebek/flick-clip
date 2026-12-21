@@ -30,6 +30,9 @@ type Status = HashMap<String, String>;
 /// The export thread's report: (clip generation, error text if it failed).
 type ExportDone = Arc<Mutex<Option<(u64, Option<String>)>>>;
 
+/// The share-export thread's report: (clip generation, result or error text).
+type ShareDone = Arc<Mutex<Option<(u64, Result<crate::share::ShareResult, String>)>>>;
+
 /// What `games::lookup` resolved for a slug, with the icon already loaded.
 struct GameUi {
     name: Option<String>,
@@ -155,6 +158,12 @@ impl Grid {
             let (cx, cy, w, h) = self.rect(i);
             x >= cx && x <= cx + w && y >= cy && y <= cy + h
         })
+    }
+
+    /// True if `(x, y)` lands inside the top-right favourite star of card `i`.
+    fn hit_star(&self, i: usize, x: f32, y: f32) -> bool {
+        let (cx, cy, w, _) = self.rect(i);
+        x >= cx + w - 34.0 && x <= cx + w - 2.0 && y >= cy + 2.0 && y <= cy + 34.0
     }
 
     /// Every rendered card rect a rectangle (x0, y0)-(x1, y1) touches.
@@ -691,6 +700,68 @@ fn export_trimmed(
     result
 }
 
+/// Active trim range in seconds, falling back to the full clip duration when
+/// `trim-out` has not been initialized yet.
+fn share_trim_range(ui: &Library) -> (f64, f64) {
+    let dur = ui.get_dur().max(0.0) as f64;
+    let tin = (ui.get_trim_in().max(0.0) as f64).min(dur);
+    let raw_out = ui.get_trim_out() as f64;
+    let tout = if raw_out > tin {
+        raw_out.min(dur.max(raw_out))
+    } else {
+        dur
+    };
+    (tin, tout)
+}
+
+/// Current per-track `(volume, muted)` mix for audio lanes (skipping lane 0 video).
+fn share_mix(ui: &Library) -> Vec<(f64, bool)> {
+    ui.get_tracks()
+        .iter()
+        .skip(1)
+        .filter(|t| t.audio)
+        .map(|t| (t.volume as f64, t.muted))
+        .collect()
+}
+
+/// Recomputes and populates the Share modal's `ExportPlan` preview fields.
+fn update_share_plan(
+    ui: &Library,
+    platform: crate::share::Platform,
+    target_mb: u32,
+    gif_ok: bool,
+) {
+    let (tin, tout) = share_trim_range(ui);
+    let duration = (tout - tin).max(0.0);
+    let mix = share_mix(ui);
+    let has_audio = !mix.is_empty() && mix.iter().any(|&(vol, mute)| !mute && vol > 0.0);
+    let target_override = platform.has_size_picker().then_some(target_mb);
+    let plan = crate::share::plan_export(platform, target_override, duration, has_audio);
+
+    let summary = if platform.is_gif() {
+        format!("~{:.1} MB · GIF 480p 15fps", plan.estimated_mb)
+    } else {
+        format!(
+            "~{:.1} MB · H.264 {}",
+            plan.estimated_mb, plan.resolution_label
+        )
+    };
+    let warning = if platform.is_gif() && !gif_ok {
+        "GIF export requires ffmpeg in PATH".to_owned()
+    } else {
+        plan.warning.unwrap_or_default()
+    };
+
+    ui.set_share_platform(platform.id().into());
+    ui.set_share_target_mb(plan.target_mb.unwrap_or(target_mb) as i32);
+    ui.set_share_plan_title(platform.label().into());
+    ui.set_share_plan_desc(platform.description().into());
+    ui.set_share_plan_summary(summary.into());
+    ui.set_share_warning(warning.into());
+    ui.set_share_gif_available(gif_ok);
+    ui.set_share_error("".into());
+}
+
 /// Seconds as `m:ss`.
 fn clock(t: f32) -> String {
     let t = t.max(0.0).round() as u64;
@@ -802,6 +873,15 @@ pub fn library() -> Result<()> {
     let trim_keys: Arc<Mutex<(u64, Vec<f64>)>> = Arc::default();
     // Export status handed back from the export thread to the poll timer.
     let export_done: ExportDone = Arc::default();
+    // Share export state, result slot, and lazy Wayland file-drag handler.
+    let share_done: ShareDone = Arc::default();
+    let share_output_path: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+    let share_state: Rc<Cell<(crate::share::Platform, u32)>> =
+        Rc::new(Cell::new((crate::share::Platform::Discord, crate::share::DISCORD_SIZES_MB[0])));
+    let share_gif_ok = crate::share::gif_available();
+    let file_drag: Rc<RefCell<Option<platform::drag::FileDrag>>> = Rc::default();
+    let drag_init_tried = Rc::new(Cell::new(false));
+    let drag_timer = Timer::default();
     let pos_timer = Rc::new(Timer::default());
 
     // Opens `path` in the player page, replacing whatever played before.
@@ -980,6 +1060,10 @@ pub fn library() -> Result<()> {
             ui.set_trim_in(0.0);
             ui.set_trim_out(0.0);
             ui.set_export_status("".into());
+            ui.set_share_open(false);
+            ui.set_share_ready(false);
+            ui.set_share_error("".into());
+            ui.set_share_feedback("".into());
             ui.set_playing(true);
             ui.set_player_open(true);
             ui.set_player_favorite({
@@ -1368,21 +1452,24 @@ pub fn library() -> Result<()> {
                 .map(|s| get(s, "game"))
                 .filter(|g| !g.is_empty())
                 .map(str::to_owned);
-            let (live, label) = match s.as_ref().map(|s| get(s, "state")) {
+            let state = s.as_ref().map(|s| get(s, "state"));
+            let (live, warn, label) = match state {
                 Some("live") => (
                     true,
+                    false,
                     live_game
                         .as_deref()
                         .map_or_else(|| "Recording screen".to_owned(), |g| shorten(g, 26)),
                 ),
-                Some("idle") => (false, "Waiting for a game".to_owned()),
-                Some("paused") => (false, "Paused".to_owned()),
-                Some("setup") => (false, "Choose a screen".to_owned()),
-                Some("error") => (false, "Not recording".to_owned()),
-                _ => (false, "Stopped · start".to_owned()),
+                Some("idle") => (false, false, "Waiting for a game".to_owned()),
+                Some("paused") => (false, false, "Paused".to_owned()),
+                Some("setup") => (false, true, "Choose a screen".to_owned()),
+                Some("error") => (false, true, "Not recording".to_owned()),
+                _ => (false, false, "Stopped · start".to_owned()),
             };
             ui.set_screen_picker(s.as_ref().is_none_or(|s| get(s, "capture") != "game"));
             ui.set_live(live);
+            ui.set_state_warn(warn);
             ui.set_state_label(label.into());
             // The pill shows the live game's icon; its slug shares the clips'
             // naming space, so the same lookup as the cards applies.
@@ -1611,11 +1698,41 @@ pub fn library() -> Result<()> {
     // "Exported" shows promptly. `refresh`, `master` and friends can't be
     // captured by the workers (they're Rc), so everything comes back through
     // shared slots and is applied here on the UI thread.
+    // Poll Wayland drag events so pointer button-press serials stay fresh and
+    // outgoing `wl_data_source.send` requests are answered promptly.
+    {
+        let weak = ui.as_weak();
+        let file_drag = file_drag.clone();
+        let drag_init_tried = drag_init_tried.clone();
+        drag_timer.start(TimerMode::Repeated, Duration::from_millis(30), move || {
+            if let Some(d) = file_drag.borrow_mut().as_mut() {
+                d.poll();
+                return;
+            }
+            if drag_init_tried.get() {
+                return;
+            }
+            let Some(ui) = weak.upgrade() else { return };
+            let mut initialized = false;
+            ui.window().with_winit_window(|w| {
+                initialized = true;
+                match platform::drag::FileDrag::new(w) {
+                    Ok(d) => *file_drag.borrow_mut() = Some(d),
+                    Err(e) => eprintln!("file drag init: {e:#}"),
+                }
+            });
+            if initialized {
+                drag_init_tried.set(true);
+            }
+        });
+    }
     let export_timer = Timer::default();
     {
         let weak = ui.as_weak();
         let player_gen = player_gen.clone();
         let export_done = export_done.clone();
+        let share_done = share_done.clone();
+        let share_output_path = share_output_path.clone();
         let thumb_done = thumb_done.clone();
         let game_done = game_done.clone();
         let master = master.clone();
@@ -1631,6 +1748,32 @@ pub fn library() -> Result<()> {
                     ui.set_export_status(msg.unwrap_or_else(|| "Exported".into()).into());
                 }
                 refresh();
+            }
+            if let Some((gen, res)) = share_done.lock().unwrap().take() {
+                ui.set_share_busy(false);
+                match res {
+                    Ok(out) => {
+                        if player_gen.load(Ordering::SeqCst) == gen {
+                            let name = out
+                                .path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| out.path.display().to_string());
+                            *share_output_path.borrow_mut() = Some(out.path);
+                            ui.set_share_out_name(name.into());
+                            ui.set_share_out_meta(out.summary.into());
+                            ui.set_share_feedback("".into());
+                            ui.set_share_error("".into());
+                            ui.set_share_ready(true);
+                        }
+                        refresh();
+                    }
+                    Err(msg) => {
+                        if player_gen.load(Ordering::SeqCst) == gen {
+                            ui.set_share_error(msg.into());
+                        }
+                    }
+                }
             }
             let thumbs = std::mem::take(&mut *thumb_done.lock().unwrap());
             if !thumbs.is_empty() {
@@ -1678,6 +1821,37 @@ pub fn library() -> Result<()> {
         });
     }
 
+    // Flips the favourite marker of one clip file everywhere it shows.
+    let toggle_fav = {
+        let master = master.clone();
+        let apply_filter = apply_filter.clone();
+        let player_path = player_path.clone();
+        move |ui: &Library, path: &Path| {
+            let Some(dir) = path.parent().map(|d| d.to_path_buf()) else {
+                return;
+            };
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                return;
+            };
+            let on = clips::toggle_favorite(&dir, &name);
+            let path_str = path.display().to_string();
+            let mut found = false;
+            for c in master.borrow_mut().iter_mut() {
+                if c.path == path_str {
+                    c.favorite = on;
+                    found = true;
+                }
+            }
+            if player_path.borrow().as_deref() == Some(path) {
+                ui.set_player_favorite(on);
+            }
+            if found {
+                apply_filter(ui, true);
+            }
+        }
+    };
+    let toggle_fav = Rc::new(toggle_fav);
+
     // Selection state shared by click and drag: the last clicked card (anchor
     // for Shift+click) and the selection a drag started from.
     let anchor: Rc<Cell<Option<usize>>> = Rc::default();
@@ -1686,11 +1860,18 @@ pub fn library() -> Result<()> {
         let weak = ui.as_weak();
         let anchor = anchor.clone();
         let open_clip = open_clip.clone();
+        let toggle_fav = toggle_fav.clone();
         ui.on_grid_click(move |layout, x, y, ctrl, shift| {
             let Some(ui) = weak.upgrade() else { return };
             let model = ui.get_clips();
             let grid = Grid::new(&layout, &model);
             let Some(i) = grid.hit(x, y) else { return };
+            if !ctrl && !shift && !ui.get_select_mode() && grid.hit_star(i, x, y) {
+                if let Some(c) = ui.get_clips().row_data(i) {
+                    (*toggle_fav)(&ui, Path::new(c.path.as_str()));
+                }
+                return;
+            }
             if shift {
                 ui.set_select_mode(true);
                 let from = anchor.get().unwrap_or(i);
@@ -1912,36 +2093,7 @@ pub fn library() -> Result<()> {
             }
         });
     }
-    // Flips the favourite marker of one clip file everywhere it shows.
-    let toggle_fav = {
-        let master = master.clone();
-        let apply_filter = apply_filter.clone();
-        let player_path = player_path.clone();
-        move |ui: &Library, path: &Path| {
-            let Some(dir) = path.parent().map(|d| d.to_path_buf()) else {
-                return;
-            };
-            let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-                return;
-            };
-            let on = clips::toggle_favorite(&dir, &name);
-            let path_str = path.display().to_string();
-            let mut found = false;
-            for c in master.borrow_mut().iter_mut() {
-                if c.path == path_str {
-                    c.favorite = on;
-                    found = true;
-                }
-            }
-            if player_path.borrow().as_deref() == Some(path) {
-                ui.set_player_favorite(on);
-            }
-            if found {
-                apply_filter(ui, true);
-            }
-        }
-    };
-    let toggle_fav = Rc::new(toggle_fav);
+    // Favourite callbacks wired to `toggle_fav` (defined above `on_grid_click`).
     {
         let weak = ui.as_weak();
         let toggle_fav = toggle_fav.clone();
@@ -2582,6 +2734,230 @@ pub fn library() -> Result<()> {
             });
         });
     }
+    // Share modal callbacks.
+    {
+        let weak = ui.as_weak();
+        let player = player.clone();
+        let player_path = player_path.clone();
+        let master = master.clone();
+        let share_state = share_state.clone();
+        ui.on_open_share(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_exporting() || ui.get_share_busy() {
+                return;
+            }
+            let Some(src) = player_path.borrow().clone() else {
+                return;
+            };
+            if let Some(p) = player.borrow().as_ref() {
+                p.pause();
+            }
+            let (tin, tout) = share_trim_range(&ui);
+            let name = src
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| src.display().to_string());
+            let thumb = {
+                let path_str = src.display().to_string();
+                let from_card = master
+                    .borrow()
+                    .iter()
+                    .find(|c| c.path == path_str)
+                    .map(|c| c.thumb.clone())
+                    .filter(|img| img.size().width > 0);
+                from_card.unwrap_or_else(|| ui.get_frame())
+            };
+            ui.set_share_clip_name(name.into());
+            ui.set_share_clip_dur(clock((tout - tin).max(0.0) as f32).into());
+            ui.set_share_thumb(thumb);
+            ui.set_share_ready(false);
+            ui.set_share_feedback("".into());
+            ui.set_share_error("".into());
+
+            let default_platform = crate::share::Platform::Discord;
+            let default_mb = crate::share::DISCORD_SIZES_MB[0];
+            share_state.set((default_platform, default_mb));
+            update_share_plan(&ui, default_platform, default_mb, share_gif_ok);
+            ui.set_share_open(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_share(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_share_busy() {
+                return;
+            }
+            ui.set_share_open(false);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let share_state = share_state.clone();
+        ui.on_share_select_platform(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_share_busy() {
+                return;
+            }
+            let Some(platform) = crate::share::Platform::from_id(id.as_str()) else {
+                return;
+            };
+            let (cur_platform, cur_mb) = share_state.get();
+            let next_mb = if platform == cur_platform {
+                cur_mb
+            } else {
+                platform.default_target_mb().unwrap_or(cur_mb)
+            };
+            share_state.set((platform, next_mb));
+            update_share_plan(&ui, platform, next_mb, share_gif_ok);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let share_state = share_state.clone();
+        ui.on_share_set_target_mb(move |mb| {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_share_busy() {
+                return;
+            }
+            let (platform, _) = share_state.get();
+            let min_mb = if platform == crate::share::Platform::Custom {
+                crate::share::CUSTOM_MB_MIN
+            } else {
+                1
+            };
+            let clamped = (mb.max(1) as u32).clamp(min_mb, crate::share::CUSTOM_MB_MAX);
+            share_state.set((platform, clamped));
+            update_share_plan(&ui, platform, clamped, share_gif_ok);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let player = player.clone();
+        let player_path = player_path.clone();
+        let player_gen = player_gen.clone();
+        let share_state = share_state.clone();
+        let share_done = share_done.clone();
+        ui.on_share_export(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_share_busy() || ui.get_exporting() {
+                return;
+            }
+            let Some(src) = player_path.borrow().clone() else {
+                return;
+            };
+            let (tin, tout) = share_trim_range(&ui);
+            if tout <= tin {
+                ui.set_share_error("Trim range is empty".into());
+                return;
+            }
+            let (platform, target_mb) = share_state.get();
+            if platform.is_gif() && !share_gif_ok {
+                ui.set_share_error("GIF export requires ffmpeg in PATH".into());
+                return;
+            }
+            if let Some(p) = player.borrow().as_ref() {
+                p.pause();
+            }
+            let mix = share_mix(&ui);
+            let out = crate::share::output_path(&src, platform);
+            let target_override = platform.has_size_picker().then_some(target_mb);
+            let gen = player_gen.load(Ordering::SeqCst);
+
+            ui.set_share_error("".into());
+            ui.set_share_feedback("".into());
+            ui.set_share_busy(true);
+            let share_done = share_done.clone();
+            std::thread::spawn(move || {
+                let res =
+                    crate::share::export_share(&src, tin, tout, &mix, platform, target_override, &out)
+                        .map_err(|e| shorten(&format!("{e:#}"), 80));
+                *share_done.lock().unwrap() = Some((gen, res));
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let file_drag = file_drag.clone();
+        let share_output_path = share_output_path.clone();
+        ui.on_share_start_drag(move |x, y| {
+            let Some(ui) = weak.upgrade() else { return };
+            let path = share_output_path.borrow().clone();
+            let result = match path {
+                Some(p) => {
+                    let mut guard = file_drag.borrow_mut();
+                    match guard.as_mut() {
+                        Some(d) => d.start_drag(&p),
+                        None => Err(anyhow::anyhow!("Wayland drag is unavailable")),
+                    }
+                }
+                None => Err(anyhow::anyhow!("no exported file available")),
+            };
+            if let Err(e) = result {
+                eprintln!("share drag: {e:#}");
+                ui.set_share_feedback("Use Copy file to paste (Ctrl+V)".into());
+            } else {
+                ui.set_share_feedback("".into());
+            }
+            // Mirror `compositor_drag`: once Wayland starts the drag it owns the
+            // pointer, so synthesize a release so Slint drops the TouchArea grab.
+            let weak = ui.as_weak();
+            Timer::single_shot(Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.window()
+                        .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                            position: slint::LogicalPosition::new(x, y),
+                            button: slint::platform::PointerEventButton::Left,
+                        });
+                }
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let share_output_path = share_output_path.clone();
+        let share_state = share_state.clone();
+        ui.on_share_copy_file(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(path) = share_output_path.borrow().clone() else {
+                return;
+            };
+            match platform::drag::copy_file_to_clipboard(&path) {
+                Ok(()) => {
+                    let (platform, _) = share_state.get();
+                    let dest = match platform {
+                        crate::share::Platform::Custom | crate::share::Platform::Gif => "any app",
+                        p => p.label(),
+                    };
+                    ui.set_share_feedback(format!("Copied — press Ctrl+V in {dest}").into());
+                }
+                Err(e) => {
+                    eprintln!("share copy: {e:#}");
+                    ui.set_share_feedback(shorten(&format!("Copy failed: {e:#}"), 64).into());
+                }
+            }
+        });
+    }
+    {
+        let share_output_path = share_output_path.clone();
+        ui.on_share_show_folder(move || {
+            if let Some(dir) = share_output_path.borrow().as_ref().and_then(|p| p.parent()) {
+                open_path(dir);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let share_state = share_state.clone();
+        ui.on_share_another(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_share_ready(false);
+            ui.set_share_feedback("".into());
+            ui.set_share_error("".into());
+            let (platform, target_mb) = share_state.get();
+            update_share_plan(&ui, platform, target_mb, share_gif_ok);
+        });
+    }
     {
         let player_path = player_path.clone();
         ui.on_open_external(move || {
@@ -2624,6 +3000,8 @@ pub fn library() -> Result<()> {
                 ui.set_fullscreen(false);
                 ui.window().set_fullscreen(false);
             }
+            ui.set_share_open(false);
+            ui.set_share_ready(false);
             ui.set_player_open(false);
         });
     }
@@ -2891,5 +3269,14 @@ mod tests {
             "old second row, still destination card 0"
         );
         assert_eq!(g.hit(250.0, 10.0), None, "destination-only slot");
+    }
+
+    #[test]
+    fn hit_star_detects_top_right_button() {
+        let g = grid();
+        // Card 0 sits at x: 24..124, y: 0..90.25 -> star zone is x: 90..122, y: 2..34.
+        assert!(g.hit_star(0, 106.0, 18.0));
+        assert!(!g.hit_star(0, 50.0, 45.0));
+        assert!(!g.hit_star(0, 106.0, 50.0));
     }
 }
