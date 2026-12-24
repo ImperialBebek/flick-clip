@@ -10,34 +10,26 @@ All notable changes to this project are listed here. The format follows
 
 First public release.
 
-### Changed (rename)
-- The app is now called **Flick**. The command is `flick`, the app menu entry, tray, socket and notifications use the new name, and release files are named `flick-x86_64-linux.tar.gz` and `flick-x86_64.AppImage`.
-- Settings (`~/.config/clip-recorder`), state and the thumbnail cache move to `flick` folders the first time it runs. Clips stay where they are.
-- Installs of 0.2.x update into Flick as usual: the release also carries copies under the old file names. Run `install.sh` from the new tarball once to replace the old menu and autostart entries. If you used a systemd unit or a compositor keybind, point them at `flick`. The environment variable is now `FLICK_GITHUB_TOKEN`.
-- The Alt+S shortcut registered through the desktop portal is registered again under the new app id, so you may be asked to confirm it once.
-- The crate is named `flick-rec` (the name `flick` is taken on crates.io); the binary is still `flick`.
-
 ### Added
 - Share to...: compress a clip for Discord, WhatsApp, Telegram, X, Reddit, YouTube, a custom size or a GIF, then drag the file straight into another app or copy it. GIF export needs `ffmpeg`; copying needs `wl-copy`.
-- Up to three extra save keys, each saving only its own length of the buffer, and `flick save --last <SECS>`.
-- Buffer lengths up to 10 minutes, a frame rate choice up to 144 fps, and recording downscaled to 1440p, 1080p or 720p.
-- Library sorting, favourites, a clip file name template, and automatic cleanup by age or folder size (to the Trash; favourites are kept).
-- On Hyprland, the save keys are bound at runtime, with a warning if they clash with your own binds.
-- Library redesign: a game sidebar (collapse it with the header button or Ctrl+B), game names and icons from Steam and `.desktop` files, and smooth transitions when the clip grid reflows.
 - Trim and export: cut a clip to a range and save it as a new MP4 without touching the original.
-- Trash with Undo: every delete asks first, moves clips to the Trash, and shows a 6 second Undo toast.
-- AV1 recording on GPUs that can encode it (clips come out about 40% smaller at the same quality), with H.264 as the fallback. The library shows which codec is in use and lets you switch back to H.264.
-- MIT license, `CONTRIBUTING.md`, a bug report form, and a `docs/` folder (installing, usage, configuration, how it works, troubleshooting).
+- Up to three extra save keys, each saving its own length of the buffer, and `flick save --last <SECS>`.
+- Buffer lengths up to 10 minutes, frame rates up to 144 fps, and recording downscaled to 1440p, 1080p or 720p.
+- AV1 recording on GPUs that can encode it (clips are about 40% smaller at the same quality), with H.264 as the fallback or by choice.
+- Redesigned library: a game sidebar (Ctrl+B collapses it), game names and icons, sorting and favourites.
+- Trash with Undo: deleting asks first, moves clips to the Trash and can be undone for 6 seconds.
+- Clip file name template, and automatic cleanup by age or folder size (favourites are kept).
+- A short sound when a clip saves.
+- Hyprland: the save keys are bound for you, with a warning if they clash with your own binds.
 
 ### Changed
-- The update check no longer reads `GITHUB_TOKEN`, `GH_TOKEN` or `gh auth token`. It stays anonymous unless you set `FLICK_GITHUB_TOKEN` yourself.
-- The README is shorter; details moved to `docs/`.
+- The app is now called **Flick**, and the command is `flick`. Settings move over on first run and your clips stay where they are.
+- The update check no longer uses `GITHUB_TOKEN`, `GH_TOKEN` or `gh` credentials. Set `FLICK_GITHUB_TOKEN` if you want one.
 
-### Fixed
-- Dragging a selection box over clips that are still moving now picks the right cards.
-- Trim exports are written under a temporary name and never replace an existing clip.
-- Undo cleans up leftover placeholders when a clip can't be restored across drives.
-- Only regular `.mp4` files are treated as clips.
+### Upgrading from 0.2.x
+- The built-in updater works as usual. Afterwards, run `install.sh` from the new tarball once to replace the old menu and autostart entries.
+- If you use a systemd unit or a compositor keybind, point it at `flick`.
+- You may be asked to confirm the Alt+S shortcut once more.
 
 ## [0.2.3] - 2026-11-22
 
