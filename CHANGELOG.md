@@ -6,7 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-06
+## [0.3.0] - 2026-12-24
 
 First public release.
 
@@ -18,6 +18,11 @@ First public release.
 - The crate is named `flick-rec` (the name `flick` is taken on crates.io); the binary is still `flick`.
 
 ### Added
+- Share to...: compress a clip for Discord, WhatsApp, Telegram, X, Reddit, YouTube, a custom size or a GIF, then drag the file straight into another app or copy it. GIF export needs `ffmpeg`; copying needs `wl-copy`.
+- Up to three extra save keys, each saving only its own length of the buffer, and `flick save --last <SECS>`.
+- Buffer lengths up to 10 minutes, a frame rate choice up to 144 fps, and recording downscaled to 1440p, 1080p or 720p.
+- Library sorting, favourites, a clip file name template, and automatic cleanup by age or folder size (to the Trash; favourites are kept).
+- On Hyprland, the save keys are bound at runtime, with a warning if they clash with your own binds.
 - Library redesign: a game sidebar (collapse it with the header button or Ctrl+B), game names and icons from Steam and `.desktop` files, and smooth transitions when the clip grid reflows.
 - Trim and export: cut a clip to a range and save it as a new MP4 without touching the original.
 - Trash with Undo: every delete asks first, moves clips to the Trash, and shows a 6 second Undo toast.
