@@ -27,9 +27,21 @@ First public release.
 - The update check no longer uses `GITHUB_TOKEN`, `GH_TOKEN` or `gh` credentials. Set `FLICK_GITHUB_TOKEN` if you want one.
 
 ### Upgrading from 0.2.x
-- The built-in updater works as usual. Afterwards, run `install.sh` from the new tarball once to replace the old menu and autostart entries.
-- If you use a systemd unit or a compositor keybind, point it at `flick`.
-- You may be asked to confirm the Alt+S shortcut once more.
+Update the way you always do. Your clips and settings stay.
+
+If you installed with `install.sh`, run it once more from the new download. This gives you the `flick` command and renames the app menu and startup entries:
+
+```sh
+curl -LO https://github.com/ImperialBebek/flick-clip/releases/latest/download/flick-x86_64-linux.tar.gz
+tar -xzf flick-x86_64-linux.tar.gz
+./flick/install.sh
+```
+
+Then open Flick from your app menu. Linux may ask you to allow the Alt+S shortcut again.
+
+AppImage users can skip the commands.
+
+Set up your own shortcut or service that runs `clip-recorder`? Change it to `flick`.
 
 ## [0.2.3] - 2026-11-22
 
