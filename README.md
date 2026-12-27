@@ -1,6 +1,8 @@
 # Flick
 
-Lightweight game clip recorder for Linux, written in Rust. It keeps the last 30 to 120 seconds of your screen and audio in RAM as already-encoded video, and saves them to an MP4 when you press **Alt+S**. Nothing touches the disk until you save, and saving never re-encodes.
+Flick is a lightweight game clip recorder. It keeps recent gameplay in memory and saves an MP4 when you press **Alt+S**. Saving copies the encoded video without re-encoding it.
+
+**Windows 11 x64** has a native WinUI 3 port. Download `flick-win-x64.zip` from the [latest release](https://github.com/ImperialBebek/flick-clip/releases/latest), extract it and open Flick.exe. The [Windows guide](docs/windows.md) covers controls and building from source. The rest of this page covers the Rust implementation for Linux.
 
 <!-- TODO(screenshots): add a library screenshot and a short demo GIF here, e.g.
 ![library](docs/img/library.png) -->
@@ -12,7 +14,7 @@ Lightweight game clip recorder for Linux, written in Rust. It keeps the last 30 
 
 ## Requirements and status
 
-- Linux on **x86_64** only. Windows and macOS are not supported.
+- The Linux build targets **x86_64**. macOS is unsupported.
 - PipeWire, `xdg-desktop-portal` with a backend for your desktop, and GStreamer 1.20+ with the plugins listed in [Installing](docs/installing.md#dependencies).
 - **Tested on:** KDE Plasma on Arch-based distros (CachyOS) with an AMD GPU. Other setups (GNOME, Hyprland, Sway, NVIDIA, Intel, Debian/Ubuntu/Fedora) should work but have had far less testing. If something breaks, please [open an issue](https://github.com/ImperialBebek/flick-clip/issues/new/choose) with your distro, desktop and GPU.
 

@@ -1,0 +1,134 @@
+<Application
+    x:Class="Flick.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- After the WinUI resources, so it wins: white text on red in the dark theme too. -->
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Dark">
+                            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#CCFFFFFF" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+            </ResourceDictionary.MergedDictionaries>
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SystemAccentColor">#FFCC291F</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FFD93026</Color>
+                    <Color x:Key="SystemAccentColorLight2">#FFDC3227</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FFFF7A70</Color>
+                    <Color x:Key="TextOnAccentFillColorPrimary">#FFFFFFFF</Color>
+                    <SolidColorBrush x:Key="FlickLaneBrush" Color="#FF121315" />
+                    <SolidColorBrush x:Key="FlickLaneDimBrush" Color="#A0000000" />
+                    <SolidColorBrush x:Key="FlickWaveBrush" Color="#FF8D9098" />
+                    <SolidColorBrush x:Key="FlickWarningSubtleBrush" Color="#33F2B33D" />
+                    <SolidColorBrush x:Key="FlickPlayheadBrush" Color="#FFFF3B2F" />
+                    <SolidColorBrush x:Key="FlickAccentBrush" Color="#FFFF3B2F" />
+                    <SolidColorBrush x:Key="FlickAccentHoverBrush" Color="#FFFF5448" />
+                    <SolidColorBrush x:Key="FlickAccentSubtleBrush" Color="#2EFF3B2F" />
+                    <SolidColorBrush x:Key="FlickCardBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="FlickCardBorderBrush" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="FlickSubtleSurfaceBrush" Color="#0CFFFFFF" />
+                    <SolidColorBrush x:Key="FlickBadgeBrush" Color="#CC0E0F11" />
+                    <SolidColorBrush x:Key="FlickMutedTextBrush" Color="#A0A3AB" />
+                    <SolidColorBrush x:Key="FlickSuccessBrush" Color="#34D399" />
+                    <SolidColorBrush x:Key="FlickWarningBrush" Color="#F2B33D" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SystemAccentColor">#FFCC291F</Color>
+                    <Color x:Key="SystemAccentColorDark1">#FFCC291F</Color>
+                    <Color x:Key="SystemAccentColorDark2">#FFA8201A</Color>
+                    <Color x:Key="SystemAccentColorDark3">#FF861913</Color>
+                    <SolidColorBrush x:Key="FlickLaneBrush" Color="#FFE9EAEE" />
+                    <SolidColorBrush x:Key="FlickLaneDimBrush" Color="#BFF7F9FC" />
+                    <SolidColorBrush x:Key="FlickWaveBrush" Color="#FF868A94" />
+                    <SolidColorBrush x:Key="FlickWarningSubtleBrush" Color="#2BB45309" />
+                    <SolidColorBrush x:Key="FlickPlayheadBrush" Color="#FFE0281C" />
+                    <SolidColorBrush x:Key="FlickAccentBrush" Color="#FFD93025" />
+                    <SolidColorBrush x:Key="FlickAccentHoverBrush" Color="#FFE53935" />
+                    <SolidColorBrush x:Key="FlickAccentSubtleBrush" Color="#1CD93025" />
+                    <SolidColorBrush x:Key="FlickCardBrush" Color="#B8FFFFFF" />
+                    <SolidColorBrush x:Key="FlickCardBorderBrush" Color="#18000000" />
+                    <SolidColorBrush x:Key="FlickSubtleSurfaceBrush" Color="#0A000000" />
+                    <SolidColorBrush x:Key="FlickBadgeBrush" Color="#D9121316" />
+                    <SolidColorBrush x:Key="FlickMutedTextBrush" Color="#5B5E66" />
+                    <SolidColorBrush x:Key="FlickSuccessBrush" Color="#059669" />
+                    <SolidColorBrush x:Key="FlickWarningBrush" Color="#B45309" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="FlickCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource FlickCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource FlickCardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16" />
+            </Style>
+
+            <Style x:Key="FlickSectionHeaderStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource FlickMutedTextBrush}" />
+                <Setter Property="CharacterSpacing" Value="40" />
+                <Setter Property="Margin" Value="2,8,0,6" />
+            </Style>
+
+            <!-- Borderless until hovered; keeps focus on the page so its shortcuts go on working. -->
+            <Style x:Key="FlickIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="AllowFocusOnInteraction" Value="False" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="FlickKeycapStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource FlickSubtleSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="6,1" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <!-- For elements coloured from code: a style follows the theme chosen in Flick, a brush looked up in code follows Windows. -->
+            <Style x:Key="FlickLaneStyle" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource FlickLaneBrush}" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+            <Style x:Key="FlickWaveStyle" TargetType="Path">
+                <Setter Property="Fill" Value="{ThemeResource FlickWaveBrush}" />
+            </Style>
+            <Style x:Key="FlickMutedTextStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource FlickMutedTextBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusDotIdle" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource FlickMutedTextBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusPillIdle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource FlickSubtleSurfaceBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusDotRecording" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource FlickAccentBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusPillRecording" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource FlickAccentSubtleBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusDotWarning" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource FlickWarningBrush}" />
+            </Style>
+            <Style x:Key="FlickStatusPillWarning" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource FlickWarningSubtleBrush}" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

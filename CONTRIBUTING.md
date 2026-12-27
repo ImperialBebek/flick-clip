@@ -16,7 +16,7 @@ cargo fmt --check
 
 ## Scope
 
-The app is Linux and x86_64 only for now. The OS-specific code lives in `src/platform/linux/`.
+The app runs on x86_64 Linux and Windows 11. The Linux version is the Rust code in `src/`, with the OS-specific parts in `src/platform/linux/`. The Windows version is a separate C# app in `windows/` (see [docs/windows.md](docs/windows.md)).
 
 ## Reporting bugs
 
@@ -24,4 +24,4 @@ Please include your distro, desktop/compositor, GPU, GStreamer version (`gst-ins
 
 ## Releasing (maintainer)
 
-Bump `version` in `Cargo.toml`, merge, then push a matching tag (`git tag v0.3.1 && git push origin v0.3.1`). The Release workflow builds and uploads the tarball and AppImage with checksums.
+Bump `version` in `Cargo.toml` and `<Version>` in `windows/Flick/Flick.csproj`, merge, then push a matching tag (`git tag v0.3.1 && git push origin v0.3.1`). The Release workflow builds and uploads the tarball, AppImage and Windows zip with checksums.

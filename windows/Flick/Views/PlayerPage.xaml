@@ -1,0 +1,160 @@
+<Page
+    x:Class="Flick.App.Views.PlayerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Flick.App.Controls"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False"
+    KeyDown="Page_KeyDown">
+    <Page.Resources>
+        <!-- An icon button that can't be used only fades; it doesn't gain a box. -->
+        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+    </Page.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="48" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Video -->
+        <Grid Background="Black" Tapped="Video_Tapped" DoubleTapped="Video_DoubleTapped">
+            <MediaPlayerElement x:Name="VideoElement" AreTransportControlsEnabled="False" Stretch="Uniform" />
+            <TextBlock
+                x:Name="PlaybackErrorText"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Foreground="#FFFF9A92"
+                TextWrapping="Wrap"
+                Margin="24" />
+        </Grid>
+
+        <!-- Fullscreen seek bar -->
+        <controls:LaneSurface
+            x:Name="FullscreenSeek"
+            Grid.Row="1"
+            Height="8"
+            Visibility="Collapsed"
+            Background="{ThemeResource FlickLaneBrush}"
+            PointerPressed="Lanes_PointerPressed"
+            PointerMoved="Lanes_PointerMoved"
+            PointerReleased="Lanes_PointerReleased"
+            PointerCanceled="Lanes_PointerReleased">
+            <Rectangle x:Name="FullscreenFill" HorizontalAlignment="Left" Width="0" Fill="{ThemeResource FlickPlayheadBrush}" />
+        </controls:LaneSurface>
+
+        <!-- Transport: playback and trim on the left, volume and file actions on the right -->
+        <Grid Grid.Row="2" Padding="12,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="PrevClipButton" Style="{StaticResource FlickIconButtonStyle}" Click="PrevClip_Click" AutomationProperties.Name="Previous clip" ToolTipService.ToolTip="Previous clip (Page Up)">
+                    <FontIcon Glyph="&#xE892;" FontSize="14" />
+                </Button>
+                <Button x:Name="PlayPauseButton" Style="{StaticResource FlickIconButtonStyle}" Click="PlayPause_Click" AutomationProperties.Name="Play or pause" ToolTipService.ToolTip="Play or pause (Space)">
+                    <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="16" />
+                </Button>
+                <Button x:Name="NextClipButton" Style="{StaticResource FlickIconButtonStyle}" Click="NextClip_Click" AutomationProperties.Name="Next clip" ToolTipService.ToolTip="Next clip (Page Down)">
+                    <FontIcon Glyph="&#xE893;" FontSize="14" />
+                </Button>
+                <TextBlock x:Name="TimeText" Text="0:00 / 0:00" FontSize="12" MinWidth="70" Margin="8,0" VerticalAlignment="Center" Foreground="{ThemeResource FlickMutedTextBrush}" />
+                <StackPanel x:Name="EditTools" Orientation="Horizontal" Spacing="8">
+                    <Border
+                        CornerRadius="4"
+                        Padding="8,3"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource FlickSubtleSurfaceBrush}"
+                        BorderBrush="{ThemeResource FlickCardBorderBrush}"
+                        BorderThickness="1"
+                        ToolTipService.ToolTip="Selected range. Drag the red handles, or press I and O.">
+                        <TextBlock x:Name="TrimText" FontSize="12" />
+                    </Border>
+                    <Button x:Name="ResetTrimButton" IsEnabled="False" Style="{StaticResource FlickIconButtonStyle}" Click="ResetTrim_Click" AutomationProperties.Name="Reset trim range" ToolTipService.ToolTip="Reset trim range">
+                        <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="ExportButton" Content="Export" Click="Export_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Save the selected range as a new clip, without losing quality" />
+                    <Button x:Name="ShareButton" Style="{StaticResource AccentButtonStyle}" Click="Share_Click" AllowFocusOnInteraction="False">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72D;" FontSize="14" />
+                            <TextBlock Text="Share" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="ExportStatus" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource FlickMutedTextBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                <Button Style="{StaticResource FlickIconButtonStyle}" Click="MuteButton_Click" AutomationProperties.Name="Mute" ToolTipService.ToolTip="Mute (M)">
+                    <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="16" />
+                </Button>
+                <Slider
+                    x:Name="VolumeSlider"
+                    Width="84"
+                    Margin="4,0,8,0"
+                    Maximum="100"
+                    Value="100"
+                    AllowFocusOnInteraction="False"
+                    AutomationProperties.Name="Volume"
+                    ValueChanged="VolumeSlider_ValueChanged"
+                    VerticalAlignment="Center" />
+                <StackPanel x:Name="FileTools" Orientation="Horizontal" Spacing="2">
+                    <Button Style="{StaticResource FlickIconButtonStyle}" Click="FavoriteButton_Click" AutomationProperties.Name="Favorite" ToolTipService.ToolTip="Favorite">
+                        <Grid>
+                            <FontIcon Glyph="&#xE734;" FontSize="16" />
+                            <FontIcon x:Name="FavoriteFill" Glyph="&#xE735;" FontSize="16" Foreground="#FFF2B33D" Visibility="Collapsed" />
+                        </Grid>
+                    </Button>
+                    <Button Style="{StaticResource FlickIconButtonStyle}" Click="ExternalPlayerButton_Click" AutomationProperties.Name="Open in default player" ToolTipService.ToolTip="Open in default player">
+                        <FontIcon Glyph="&#xE8A7;" FontSize="16" />
+                    </Button>
+                    <Button Style="{StaticResource FlickIconButtonStyle}" Click="RevealButton_Click" AutomationProperties.Name="Show in Explorer" ToolTipService.ToolTip="Show in Explorer">
+                        <FontIcon Glyph="&#xE838;" FontSize="16" />
+                    </Button>
+                    <Button Style="{StaticResource FlickIconButtonStyle}" Click="DeleteButton_Click" AutomationProperties.Name="Delete clip" ToolTipService.ToolTip="Delete clip (Delete)">
+                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                    </Button>
+                </StackPanel>
+                <Button Style="{StaticResource FlickIconButtonStyle}" Click="FullscreenButton_Click" AutomationProperties.Name="Fullscreen" ToolTipService.ToolTip="Fullscreen (F)">
+                    <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Timeline: trim ruler, video lane, then one lane per audio track. Every lane shares one time axis. -->
+        <Grid x:Name="Timeline" Grid.Row="3" Padding="16,0,16,16" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="LaneLabels" Spacing="4" />
+            <controls:LaneSurface
+                x:Name="Lanes"
+                Grid.Column="1"
+                Background="Transparent"
+                SizeChanged="Lanes_SizeChanged"
+                PointerPressed="Lanes_PointerPressed"
+                PointerMoved="Lanes_PointerMoved"
+                PointerReleased="Lanes_PointerReleased"
+                PointerCanceled="Lanes_PointerReleased">
+                <StackPanel x:Name="LaneStack" Spacing="4" />
+                <Canvas x:Name="Overlay" IsHitTestVisible="False">
+                    <Rectangle x:Name="DimLeft" Fill="{ThemeResource FlickLaneDimBrush}" Canvas.Top="24" RadiusX="4" RadiusY="4" />
+                    <Rectangle x:Name="DimRight" Fill="{ThemeResource FlickLaneDimBrush}" Canvas.Top="24" RadiusX="4" RadiusY="4" />
+                    <Rectangle x:Name="RangeFill" Fill="{ThemeResource FlickAccentSubtleBrush}" Height="20" />
+                    <Rectangle x:Name="Playhead" Width="2" Fill="{ThemeResource FlickPlayheadBrush}" />
+                    <Border x:Name="HandleIn" Width="10" Height="20" CornerRadius="3" Background="{ThemeResource FlickPlayheadBrush}">
+                        <Rectangle Width="2" Height="8" Fill="White" RadiusX="1" RadiusY="1" />
+                    </Border>
+                    <Border x:Name="HandleOut" Width="10" Height="20" CornerRadius="3" Background="{ThemeResource FlickPlayheadBrush}">
+                        <Rectangle Width="2" Height="8" Fill="White" RadiusX="1" RadiusY="1" />
+                    </Border>
+                </Canvas>
+            </controls:LaneSurface>
+        </Grid>
+    </Grid>
+</Page>
