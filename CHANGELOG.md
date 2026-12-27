@@ -6,6 +6,22 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+First Windows release. The Linux version works the same as 0.3.0.
+
+### Added
+- **Flick for Windows 11 (x64)**, a native WinUI 3 app: download `flick-win-x64.zip`, extract it and open Flick.exe.
+  - Finds your game by itself and keeps the last 60 seconds in memory. Alt+S saves them.
+  - Hardware encoding, with AV1 preferred and H.264 as the fallback. System audio and microphone are separate tracks.
+  - Clip library with a game sidebar, favourites, search, sorting and delete with Undo.
+  - Editor with a filmstrip, a waveform and volume for each audio track, trimming, export and Share to...
+
+### Known limits on Windows
+- Tested on one PC, with an AMD RX 9060 XT. NVIDIA and Intel GPUs are untested.
+- The effect on FPS in a live match has not been measured yet.
+- The app is not code signed, so SmartScreen may warn on first launch.
+
 ## [0.3.0] - 2026-12-24
 
 First public release.
@@ -84,7 +100,8 @@ First public release.
 - Screen capture through the xdg-desktop-portal ScreenCast API and PipeWire, with hardware encoder fallback.
 - Tray icon, clips library, release workflow, install script and updater.
 
-[Unreleased]: https://github.com/ImperialBebek/flick-clip/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ImperialBebek/flick-clip/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ImperialBebek/flick-clip/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ImperialBebek/flick-clip/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/ImperialBebek/flick-clip/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ImperialBebek/flick-clip/compare/v0.2.1...v0.2.2

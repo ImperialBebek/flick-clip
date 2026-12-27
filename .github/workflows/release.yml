@@ -9,7 +9,34 @@ permissions:
   contents: write
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Check the tag matches Flick.csproj
+        run: |
+          $version = ([xml](Get-Content windows/Flick/Flick.csproj -Raw)).SelectSingleNode('//Version').InnerText
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME != v$version" }
+      - name: Build and package
+        run: ./windows/Build.ps1 -Zip
+      - name: Test CLI, defaults and updater
+        run: dotnet run --project windows/Support.Tests -c Release -- (Get-Item windows/artifacts/Flick-*).FullName
+      - name: Test clip library and exports with generated media
+        run: dotnet run --project windows/Library.Tests -c Release
+      - name: Test replay logic without a display or audio devices
+        run: dotnet test windows/Recorder.Tests -c Release --filter "FullyQualifiedName!~MediaTests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/artifacts/flick-win-x64.zip*
+          compression-level: 0
+          if-no-files-found: error
+
   release:
+    needs: windows
     # Built on the oldest supported Ubuntu so the binary runs on older glibc too.
     runs-on: ubuntu-22.04
     steps:
@@ -71,6 +98,10 @@ jobs:
           (cd dist && sha256sum flick-x86_64.AppImage > flick-x86_64.AppImage.sha256 \
             && cp flick-x86_64.AppImage clip-recorder-x86_64.AppImage \
             && sha256sum clip-recorder-x86_64.AppImage > clip-recorder-x86_64.AppImage.sha256)
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +111,8 @@ jobs:
             dist/flick-x86_64-linux.tar.gz.sha256 \
             dist/flick-x86_64.AppImage \
             dist/flick-x86_64.AppImage.sha256 \
+            dist/flick-win-x64.zip \
+            dist/flick-win-x64.zip.sha256 \
             dist/clip-recorder-x86_64-linux.tar.gz \
             dist/clip-recorder-x86_64-linux.tar.gz.sha256 \
             dist/clip-recorder-x86_64.AppImage \

@@ -1,0 +1,373 @@
+<Page
+    x:Class="Flick.App.Views.ClipsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:Flick.App.Models"
+    NavigationCacheMode="Required"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False"
+    KeyDown="Page_KeyDown">
+    <Page.Resources>
+        <!-- The card draws its own hover and selection on the thumbnail, so the
+             default tile background and padding are gone. What isn't showing is collapsed, not
+             transparent: rounded shapes are drawn again for every step of a window resize. -->
+        <Style x:Key="ClipContainerStyle" TargetType="GridViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,0,16,16" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualMargin" Value="-2" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridViewItem">
+                        <Grid Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                            <ContentPresenter
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
+                            <Grid Margin="0,0,0,34" IsHitTestVisible="False">
+                                <Border x:Name="Shade" CornerRadius="8" Background="#1FFFFFFF" Visibility="Collapsed" />
+                                <Border
+                                    x:Name="SelectedOutline"
+                                    CornerRadius="8"
+                                    Background="{ThemeResource FlickAccentSubtleBrush}"
+                                    BorderBrush="{ThemeResource FlickAccentBrush}"
+                                    BorderThickness="2"
+                                    Visibility="Collapsed" />
+                                <Grid x:Name="Check" Width="20" Height="20" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
+                                    <Ellipse Fill="#B00E0F11" Stroke="White" StrokeThickness="1.5" />
+                                    <Grid x:Name="CheckOn" Visibility="Collapsed">
+                                        <Ellipse Fill="{ThemeResource FlickAccentBrush}" />
+                                        <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="White" />
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Shade.Visibility" Value="Visible" />
+                                            <Setter Target="Shade.Opacity" Value="0.6" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Shade.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Selected">
+                                        <VisualState.Setters>
+                                            <Setter Target="SelectedOutline.Visibility" Value="Visible" />
+                                            <Setter Target="CheckOn.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PointerOverSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="Shade.Visibility" Value="Visible" />
+                                            <Setter Target="Shade.Opacity" Value="0.6" />
+                                            <Setter Target="SelectedOutline.Visibility" Value="Visible" />
+                                            <Setter Target="CheckOn.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PressedSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="Shade.Visibility" Value="Visible" />
+                                            <Setter Target="SelectedOutline.Visibility" Value="Visible" />
+                                            <Setter Target="CheckOn.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="MultiSelectStates">
+                                    <VisualState x:Name="MultiSelectDisabled" />
+                                    <VisualState x:Name="MultiSelectEnabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="Check.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header: what is shown on the left, how it is filtered on the right -->
+        <Grid x:Name="Toolbar" Padding="24,12,24,12" ColumnSpacing="8" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid ColumnSpacing="10" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="HeadingText" Text="All clips" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="CountText" Grid.Column="1" FontSize="12" Margin="0,0,0,3" VerticalAlignment="Bottom" Foreground="{ThemeResource FlickMutedTextBrush}" />
+            </Grid>
+
+            <StackPanel x:Name="Filters" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <SelectorBar x:Name="FilterBar" SelectionChanged="FilterBar_SelectionChanged" VerticalAlignment="Center">
+                    <SelectorBarItem Text="All" Tag="all" IsSelected="True" />
+                    <SelectorBarItem Text="Favorites" Tag="favorites" />
+                    <SelectorBarItem Text="Exported" Tag="exported" />
+                </SelectorBar>
+                <AutoSuggestBox
+                    x:Name="SearchBox"
+                    PlaceholderText="Search"
+                    QueryIcon="Find"
+                    Width="170"
+                    VerticalAlignment="Center"
+                    ToolTipService.ToolTip="Search clips (Ctrl+F)"
+                    TextChanged="SearchBox_TextChanged" />
+                <ComboBox
+                    x:Name="SortCombo"
+                    Width="112"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Sort clips"
+                    SelectionChanged="SortCombo_SelectionChanged">
+                    <ComboBoxItem Content="Newest" Tag="newest" />
+                    <ComboBoxItem Content="Oldest" Tag="oldest" />
+                    <ComboBoxItem Content="Largest" Tag="largest" />
+                    <ComboBoxItem Content="Longest" Tag="longest" />
+                </ComboBox>
+                <ToggleButton
+                    x:Name="SelectModeToggle"
+                    Width="36"
+                    Height="32"
+                    Padding="0"
+                    Checked="SelectModeToggle_Changed"
+                    Unchecked="SelectModeToggle_Changed"
+                    AutomationProperties.Name="Select clips"
+                    ToolTipService.ToolTip="Select clips (Ctrl+click)">
+                    <FontIcon Glyph="&#xE762;" FontSize="14" />
+                </ToggleButton>
+                <Button Style="{StaticResource FlickIconButtonStyle}" AutomationProperties.Name="More" ToolTipService.ToolTip="More">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="Open clips folder" Click="OpenFolderButton_Click">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Refresh" Click="RefreshButton_Click" KeyboardAcceleratorTextOverride="F5">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="RunCleanupButton" Text="Clean up old clips" Click="RunCleanupButton_Click" Visibility="Collapsed">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA99;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Empty state -->
+        <StackPanel
+            x:Name="EmptyState"
+            Grid.Row="1"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="10"
+            Visibility="Collapsed">
+            <TextBlock x:Name="EmptyTitle" Style="{ThemeResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock
+                x:Name="EmptySubtitle"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                MaxWidth="420"
+                Foreground="{ThemeResource FlickMutedTextBrush}"
+                HorizontalAlignment="Center" />
+            <Button x:Name="ShowAllButton" Content="Show all" Click="ShowAllButton_Click" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Clip grid; dragging over empty space selects -->
+        <Grid
+            x:Name="GridHost"
+            Grid.Row="1"
+            Background="Transparent"
+            PointerPressed="GridHost_PointerPressed"
+            PointerMoved="GridHost_PointerMoved"
+            PointerReleased="GridHost_PointerReleased"
+            PointerCanceled="GridHost_PointerCanceled">
+            <GridView
+                x:Name="ClipsGrid"
+                Padding="24,2,8,0"
+                IsItemClickEnabled="True"
+                SelectionMode="None"
+                CanDragItems="True"
+                DragItemsStarting="ClipsGrid_DragItemsStarting"
+                ItemClick="ClipsGrid_ItemClick"
+                ItemContainerStyle="{StaticResource ClipContainerStyle}"
+                SizeChanged="ClipsGrid_SizeChanged"
+                ContainerContentChanging="ClipsGrid_ContainerContentChanging">
+                <GridView.ItemContainerTransitions>
+                    <TransitionCollection />
+                </GridView.ItemContainerTransitions>
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <!-- Every card kept ready off screen is laid out again as the window is resized. -->
+                        <ItemsWrapGrid Orientation="Horizontal" CacheLength="1" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ClipItem">
+                        <Grid
+                            Background="Transparent"
+                            PointerEntered="Card_PointerEntered"
+                            PointerExited="Card_PointerExited"
+                            PointerCanceled="Card_PointerExited"
+                            PointerCaptureLost="Card_PointerExited"
+                            Tag="{x:Bind}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="34" />
+                            </Grid.RowDefinitions>
+                            <Grid.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Open" Click="MenuPlay_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Toggle favorite" Click="MenuFavorite_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Rename" Click="MenuRename_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Copy file" Click="MenuCopy_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Show in Explorer" Click="MenuReveal_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Delete" Click="MenuDelete_Click" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
+
+                            <!-- Thumbnail -->
+                            <Grid CornerRadius="8">
+                                <!-- Square, and clipped by the Grid: cheaper to resize than a rounded background. -->
+                                <Rectangle Fill="{ThemeResource FlickLaneBrush}" />
+                                <FontIcon Glyph="&#xE714;" FontSize="28" Foreground="{ThemeResource FlickMutedTextBrush}" Opacity="0.5" />
+                                <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    Margin="8"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Background="{ThemeResource FlickBadgeBrush}">
+                                    <TextBlock Text="{x:Bind DurationText, Mode=OneWay}" FontSize="11" Foreground="White" FontWeight="Medium" />
+                                </Border>
+                                <Button
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Margin="6"
+                                    Width="26"
+                                    Height="26"
+                                    Padding="0"
+                                    RequestedTheme="Dark"
+                                    Background="{ThemeResource FlickBadgeBrush}"
+                                    BorderThickness="0"
+                                    CornerRadius="13"
+                                    Click="FavoriteButton_Click"
+                                    Tag="{x:Bind}"
+                                    IsTabStop="False"
+                                    AutomationProperties.Name="Favorite"
+                                    Visibility="{x:Bind ShowStar, Mode=OneWay}">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE734;" FontSize="12" Foreground="White" />
+                                        <FontIcon Glyph="&#xE735;" FontSize="12" Foreground="#FFF2B33D" Visibility="{x:Bind IsFavorite, Mode=OneWay}" />
+                                    </Grid>
+                                </Button>
+                                <Border
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Margin="0,38,8,0"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Background="{ThemeResource FlickBadgeBrush}"
+                                    Visibility="{x:Bind IsExported}">
+                                    <TextBlock Text="Exported" FontSize="11" Foreground="White" FontWeight="Medium" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Game and time -->
+                            <Grid Grid.Row="1" Margin="2,10,2,4" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource FlickLaneBrush}">
+                                    <TextBlock Text="{x:Bind Initial}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource FlickMutedTextBrush}" />
+                                    <Image Source="{x:Bind Icon, Mode=OneWay}" Stretch="UniformToFill" />
+                                </Grid>
+                                <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind WhenText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource FlickMutedTextBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Grid>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+            <Canvas IsHitTestVisible="False">
+                <Rectangle
+                    x:Name="SelectionRect"
+                    Visibility="Collapsed"
+                    Fill="{ThemeResource FlickAccentSubtleBrush}"
+                    Stroke="{ThemeResource FlickAccentBrush}"
+                    RadiusX="4"
+                    RadiusY="4" />
+            </Canvas>
+        </Grid>
+
+        <!-- Footer: the one thing to remember, or the selection's actions -->
+        <Border Grid.Row="2" Height="44" Padding="24,0,14,0" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid>
+                <Grid x:Name="HintBar">
+                    <StackPanel x:Name="HintKeys" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Button
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource FlickIconButtonStyle}"
+                        Click="ShortcutsButton_Click"
+                        AutomationProperties.Name="Keyboard shortcuts"
+                        ToolTipService.ToolTip="Keyboard shortcuts">
+                        <FontIcon Glyph="&#xE897;" FontSize="14" />
+                    </Button>
+                </Grid>
+                <Grid x:Name="SelectionBar" Visibility="Collapsed">
+                    <TextBlock x:Name="SelectionCountText" Text="0 selected" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Select all" Click="SelectAllButton_Click" />
+                        <Button Content="Cancel" Click="CancelSelectionButton_Click" />
+                        <Button
+                            x:Name="DeleteSelectedButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="DeleteSelectedButton_Click"
+                            Content="Move to Recycle Bin"
+                            IsEnabled="False" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

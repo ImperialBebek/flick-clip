@@ -6,6 +6,22 @@ on:
     branches: [main]
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build unpackaged WinUI app
+        run: ./windows/Build.ps1
+      - name: Test CLI, defaults and updater
+        run: dotnet run --project windows/Support.Tests -c Release -- (Get-Item windows/artifacts/Flick-*).FullName
+      - name: Test clip library and exports with generated media
+        run: dotnet run --project windows/Library.Tests -c Release
+      - name: Test replay logic without a display or audio devices
+        run: dotnet test windows/Recorder.Tests -c Release --filter "FullyQualifiedName!~MediaTests"
+
   build:
     runs-on: ubuntu-22.04
     steps:

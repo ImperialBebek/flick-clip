@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <FlickBin>..\Flick\bin\x64\Release\$(TargetFramework)\win-x64</FlickBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(FlickBin)\Microsoft.WindowsAppRuntime.dll" Link="Microsoft.WindowsAppRuntime.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="Flick" HintPath="$(FlickBin)\Flick.dll" />
+    <Reference Include="Microsoft.WinUI" HintPath="$(FlickBin)\Microsoft.WinUI.dll" />
+  </ItemGroup>
+</Project>
